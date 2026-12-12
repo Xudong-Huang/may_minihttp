@@ -71,7 +71,11 @@ pub trait HttpServiceFactory: Send + Sized + 'static {
                     let id = stream.as_raw_socket() as usize;
                     // t_c!(stream.set_nodelay(true));
                     let service = self.new_service(id);
-                    let builder = may::coroutine::Builder::new().id(id);
+                    // `Builder::id` selects the worker thread. `may` up to 0.3.51 reduced
+                    // any id modulo the worker count; since 0.3.52 an id that is not a
+                    // worker is an error, so do the reduction here.
+                    let worker = id % may::config().get_workers().max(1);
+                    let builder = may::coroutine::Builder::new().id(worker);
                     go!(
                         builder,
                         move || if let Err(e) = each_connection_loop(&mut stream, service) {
